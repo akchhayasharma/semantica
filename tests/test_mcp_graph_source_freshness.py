@@ -90,6 +90,33 @@ class _GraphSourceFreshness:
         os.utime(self.path, ns=(previous.st_atime_ns, previous.st_mtime_ns))
         self.assertEqual(read().find_node("source:original")["content"], "After!")
 
+    def test_replacement_with_identical_stat_tuple_is_not_the_same_revision(self):
+        """A replacement that reuses the stat tuple must still reload (#2341).
+
+        On a filesystem whose timestamp tick is coarse, a deleted file that
+        is recreated with the same size can reuse the freed inode and land
+        in the same tick, so the stat tuple is identical. The cache confirms
+        with the content instead of serving the stale graph.
+        """
+        from semantica.context._graph_cache import _PersistedGraphCache
+
+        read = self.read
+        self.write_source(content="Before")
+        read()
+        recorded = _PersistedGraphCache._revision(str(self.path))
+        self.write_source(content="After!")
+        real_revision = _PersistedGraphCache._revision
+        with patch.object(
+            _PersistedGraphCache,
+            "_revision",
+            staticmethod(
+                lambda p: recorded if p == str(self.path) else real_revision(p)
+            ),
+        ):
+            self.assertEqual(
+                read().find_node("source:original")["content"], "After!"
+            )
+
     def test_unchanged_source_reuses_the_accepted_graph_without_loading_or_writing(
         self,
     ):
