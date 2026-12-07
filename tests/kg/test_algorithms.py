@@ -145,6 +145,89 @@ class TestConnectivityAnalyzer(unittest.TestCase):
         result = self.analyzer.identify_bridges(graph)
         self.assertEqual(len(result["bridges"]), 2)
 
+    def test_bridges_cycle_triangle(self):
+        # A triangle has no bridges: every edge lies on a cycle.
+        graph = {
+            "entities": [{"id": "A"}, {"id": "B"}, {"id": "C"}],
+            "relationships": [
+                {"source": "A", "target": "B"},
+                {"source": "B", "target": "C"},
+                {"source": "C", "target": "A"}
+            ]
+        }
+        result = self.analyzer.identify_bridges(graph)
+        self.assertEqual(result["bridges"], [])
+        self.assertEqual(result["num_bridges"], 0)
+
+    def test_bridges_two_triangles_joined(self):
+        # Only the edge joining the two triangles is a bridge.
+        graph = {
+            "entities": [{"id": n} for n in ["A", "B", "C", "D", "E", "F"]],
+            "relationships": [
+                {"source": "A", "target": "B"},
+                {"source": "B", "target": "C"},
+                {"source": "C", "target": "A"},
+                {"source": "D", "target": "E"},
+                {"source": "E", "target": "F"},
+                {"source": "F", "target": "D"},
+                {"source": "C", "target": "D"}
+            ]
+        }
+        result = self.analyzer.identify_bridges(graph)
+        self.assertEqual(result["bridges"], [("C", "D")])
+        self.assertEqual(result["num_bridges"], 1)
+
+    def test_bridges_two_separate_triangles(self):
+        # Two disconnected triangles have no bridges.
+        graph = {
+            "entities": [{"id": n} for n in ["A", "B", "C", "D", "E", "F"]],
+            "relationships": [
+                {"source": "A", "target": "B"},
+                {"source": "B", "target": "C"},
+                {"source": "C", "target": "A"},
+                {"source": "D", "target": "E"},
+                {"source": "E", "target": "F"},
+                {"source": "F", "target": "D"}
+            ]
+        }
+        result = self.analyzer.identify_bridges(graph)
+        self.assertEqual(result["bridges"], [])
+        self.assertEqual(result["num_bridges"], 0)
+
+    def test_bridges_via_analyze_connectivity(self):
+        # The "bridges" method of analyze_connectivity uses identify_bridges.
+        from semantica.kg.methods import analyze_connectivity
+
+        graph = {
+            "entities": [{"id": "A"}, {"id": "B"}, {"id": "C"}],
+            "relationships": [
+                {"source": "A", "target": "B"},
+                {"source": "B", "target": "C"},
+                {"source": "C", "target": "A"}
+            ]
+        }
+        result = analyze_connectivity(graph, method="bridges")
+        self.assertEqual(result["bridges"], [])
+        self.assertEqual(result["num_bridges"], 0)
+
+    def test_bridges_via_analyze_graph_structure(self):
+        # analyze_graph_structure reports the same bridges.
+        graph = {
+            "entities": [{"id": n} for n in ["A", "B", "C", "D", "E", "F"]],
+            "relationships": [
+                {"source": "A", "target": "B"},
+                {"source": "B", "target": "C"},
+                {"source": "C", "target": "A"},
+                {"source": "D", "target": "E"},
+                {"source": "E", "target": "F"},
+                {"source": "F", "target": "D"},
+                {"source": "C", "target": "D"}
+            ]
+        }
+        result = self.analyzer.analyze_graph_structure(graph)
+        self.assertEqual(result["bridges"], [("C", "D")])
+        self.assertEqual(result["num_bridges"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
